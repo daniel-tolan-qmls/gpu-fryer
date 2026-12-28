@@ -16,7 +16,7 @@ use nvml_wrapper::Nvml;
 use rand::rngs::SmallRng;
 use rand::{RngCore, SeedableRng};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
 use std::sync::Arc;
 use tokio::signal;
@@ -901,7 +901,7 @@ fn detect_gpus(filter: &Option<Vec<usize>>) -> anyhow::Result<Vec<Arc<CudaContex
     let num_gpus = CudaContext::device_count()? as usize;
 
     let gpu_indices: Vec<usize> = if let Some(ref keep_gpus) = filter {
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = HashSet::new();
         for &idx in keep_gpus {
             anyhow::ensure!(
                 idx < num_gpus,
