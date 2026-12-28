@@ -35,6 +35,8 @@ mod logging;
 const SIZE: usize = 8192; // Ensure SIZE % 16 == 0 for Tensor Core optimization
 const MEM_TO_USE_PCT: usize = 90; // Use 90% of GPU memory
 const MIN_DURATION_SECS: u64 = 10;
+// Freeing a healthy GPU can take several minutes, so only give up well after that
+const BURN_EXIT_TIMEOUT_SECS: u64 = 600;
 
 type AllocBufferTuple<T> = (
     CudaSlice<T>,
@@ -428,12 +430,24 @@ async fn run(args: Args) -> anyhow::Result<()> {
             errors.push(message);
         }
     }
-    for result in futures::future::join_all(handles).await {
-        match result {
-            Ok(Ok(())) => {}
-            Ok(Err(e)) => errors.push(e.to_string()),
-            Err(e) => errors.push(format!("Burn task failed: {e}")),
+    let burn_results = tokio::time::timeout(
+        std::time::Duration::from_secs(BURN_EXIT_TIMEOUT_SECS),
+        futures::future::join_all(handles),
+    )
+    .await;
+    match burn_results {
+        Ok(results) => {
+            for result in results {
+                match result {
+                    Ok(Ok(())) => {}
+                    Ok(Err(e)) => errors.push(e.to_string()),
+                    Err(e) => errors.push(format!("Burn task failed: {e}")),
+                }
+            }
         }
+        Err(_) => errors.push(format!(
+            "Burn tasks did not stop within {BURN_EXIT_TIMEOUT_SECS} s, a GPU may be hung"
+        )),
     }
     if errors.is_empty() {
         Ok(())
