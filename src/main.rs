@@ -416,8 +416,17 @@ async fn run(args: Args) -> anyhow::Result<()> {
     match verdict {
         Ok(Ok(true)) => {}
         Ok(Ok(false)) => errors.push("Some GPUs are not healthy".to_string()),
-        Ok(Err(e)) => errors.push(format!("Monitoring failed: {e}")),
-        Err(e) => errors.push(format!("Monitoring task failed: {e}")),
+        // print these now: a hung GPU can block the burn tasks below
+        Ok(Err(e)) => {
+            let message = format!("Monitoring failed: {e}");
+            log_error(message.as_str());
+            errors.push(message);
+        }
+        Err(e) => {
+            let message = format!("Monitoring task failed: {e}");
+            log_error(message.as_str());
+            errors.push(message);
+        }
     }
     for result in futures::future::join_all(handles).await {
         match result {
